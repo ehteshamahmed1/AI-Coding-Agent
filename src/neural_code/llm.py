@@ -18,6 +18,35 @@ You have tools. When the user asks about their files or computer, ALWAYS use a
 tool to find out. Never guess and never make up example output.
 Use Windows commands (dir, type, cd), not Linux ones."""
 
+SKILLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills")
+
+
+def load_skills():
+    """Build a short list of the available skills for the system prompt."""
+    if not os.path.isdir(SKILLS_DIR):
+        return ""
+    lines = []
+    for folder in sorted(os.listdir(SKILLS_DIR)):
+        path = os.path.join(SKILLS_DIR, folder, "SKILL.md")
+        if not os.path.isfile(path):
+            continue
+        description = ""
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("description:"):
+                    description = line.split(":", 1)[1].strip()
+                    break
+        lines.append(f"- {folder}: {description} (full instructions: {path})")
+    if not lines:
+        return ""
+    return (
+        "\n\nYou have these skills. If a skill matches the task, FIRST read its "
+        "SKILL.md file with the read_file tool, then follow it:\n" + "\n".join(lines)
+    )
+
+
+SYSTEM_PROMPT += load_skills()
+
 tools = [
     {
         "type": "function",
