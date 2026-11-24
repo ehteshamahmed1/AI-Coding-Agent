@@ -151,10 +151,31 @@ def safe_path(path):
         inside = False
     return full if inside else None
 
+SAFE_COMMANDS = {"dir", "cd", "type", "echo", "where", "whoami", "findstr", "tree", "ver", "hostname"}
+SAFE_GIT = {"status", "log", "diff", "show"}
+
+
+def is_safe(command):
+    """True only for simple read-only commands that stay inside the project."""
+    cmd = command.strip()
+    for bad in ["&", "|", ">", "<", "^", "%", "`", ":", ".."]:
+        if bad in cmd:
+            return False
+    parts = cmd.split()
+    if not parts:
+        return False
+    first = parts[0].lower()
+    if first == "git":
+        return len(parts) > 1 and parts[1].lower() in SAFE_GIT
+    return first in SAFE_COMMANDS
+
 def run_bash(command):
-    answer = input(f"Run this command? [y/n]: {command}\n> ").strip().lower()
-    if answer != "y":
-        return "The user denied permission to run this command."
+    if is_safe(command):
+        print(f"(auto-approved) {command}")
+    else:
+        answer = input(f"Run this command? [y/n]: {command}\n> ").strip().lower()
+        if answer != "y":
+            return "The user denied permission to run this command."
     try:
         r = subprocess.run(
             command, shell=True, capture_output=True,
