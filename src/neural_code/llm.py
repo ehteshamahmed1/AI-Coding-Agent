@@ -1,6 +1,8 @@
 import os
 import json
 import subprocess
+import time
+import datetime
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -236,6 +238,43 @@ TOOL_FUNCTIONS = {
     "string_replace": lambda args: string_replace(args["path"], args["old_string"], args["new_string"]),
 }
 
+def build_reminder():
+    """Small facts that change often. Added at the END of each call, never saved."""
+    lines = [
+        f"Today's date: {datetime.date.today().isoformat()}",
+        f"Working folder: {WORKSPACE}",
+    ]
+    try:
+        branch = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+        if branch:
+            lines.append(f"Git branch: {branch}")
+    except Exception:
+        pass
+    if todo_list:
+        lines.append("Current TODO list:")
+        for item in todo_list:
+            lines.append(f"- [{item.get('status')}] {item.get('task')}")
+    return "<system-reminder>\n" + "\n".join(lines) + "\n</system-reminder>"
+
+def ask_model():
+    """Call the model, with the reminder added at the bottom for this call only."""
+    call_messages = messages + [{"role": "user", "content": build_reminder()}]
+    for attempt in range(5):
+        try:
+            return client.chat.completions.create(
+                model=MODEL, messages=call_messages, tools=tools
+            ).choices[0].message
+        except Exception as e:
+            if "429" in str(e) and attempt < 4:
+                wait = 5 * (attempt + 1)
+                print(f"Rate limited. Waiting {wait} seconds and retrying...")
+                time.sleep(wait)
+            else:
+                raise
+
 messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
 while True:
@@ -251,9 +290,7 @@ while True:
         if steps > 30:
             print("Stopped: too many tool calls in one turn.")
             break
-        reply = client.chat.completions.create(
-            model=MODEL, messages=messages, tools=tools
-        ).choices[0].message
+        reply = ask_model()
         messages.append(reply)
 
         if not reply.tool_calls:
