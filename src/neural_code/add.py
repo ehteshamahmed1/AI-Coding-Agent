@@ -1,17 +1,19 @@
-def add_numbers(a, b):
-    """
-    This function adds two numbers and returns the result.
+# Written by my agent
 
-    Parameters:
-    a (int or float): The first number.
-    b (int or float): The second number.
+def add_numbers(a: int | float, b: int | float) -> int | float:
+    """
+    Add two numbers and return the result.
+
+    Args:
+        a: The first number, either integer or float.
+        b: The second number, either integer or float.
 
     Returns:
-    int or float: The sum of the two numbers.
+        The sum of the two numbers.
     """
     return a + b
 
-# Example usage
+
 if __name__ == "__main__":
     num1 = 5
     num2 = 7

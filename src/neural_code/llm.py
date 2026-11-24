@@ -16,8 +16,11 @@ MODEL = "deepseek/deepseek-chat"  # use any model name from openrouter.ai/models
 SYSTEM_PROMPT = """You are a coding assistant running on Windows (cmd.exe).
 You have tools. When the user asks about their files or computer, ALWAYS use a
 tool to find out. Never guess and never make up example output.
-Use Windows commands (dir, type, cd), not Linux ones."""
-
+Use Windows commands (dir, type, cd), not Linux ones.
+Never ask the user to paste a file or its contents. Use read_file or dir to find
+and read it yourself. Relative paths start from the current working folder.
+When asked to create or edit a file, call write_file directly. Do not ask for
+confirmation first, because the program asks the user for permission itself."""
 SKILLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills")
 
 
@@ -149,6 +152,7 @@ while True:
 
         for call in reply.tool_calls:
             args = json.loads(call.function.arguments)
+            print(f"[tool] {call.function.name} {args}")
             result = TOOL_FUNCTIONS[call.function.name](args)
             messages.append({
                 "role": "tool",
