@@ -119,6 +119,22 @@ tools = [
             },
         },
     },
+        {
+        "type": "function",
+        "function": {
+            "name": "string_replace",
+            "description": "Replace every occurrence of old_string with new_string in an existing file. Prefer this over write_file for small edits.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "old_string": {"type": "string"},
+                    "new_string": {"type": "string"},
+                },
+                "required": ["path", "old_string", "new_string"],
+            },
+        },
+    },
 ]
 
 WORKSPACE = os.path.abspath(os.getcwd())
@@ -187,11 +203,37 @@ def todo_write(todos):
     print("-----------------\n")
     return "Todo list updated."
 
+def string_replace(path, old_string, new_string):
+    full = safe_path(path)
+    if full is None:
+        return "Blocked: that path is outside the project folder."
+    if not old_string:
+        return "Error: old_string must not be empty."
+    try:
+        with open(full, "r", encoding="utf-8") as f:
+            content = f.read()
+    except Exception as e:
+        return f"Error reading file: {e}"
+    count = content.count(old_string)
+    if count == 0:
+        return "Error: old_string was not found in the file."
+    answer = input(f"Replace {count} occurrence(s) in '{path}'? [y/n]\n> ").strip().lower()
+    if answer != "y":
+        return "The user denied permission to edit this file."
+    try:
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(content.replace(old_string, new_string))
+        return f"Replaced {count} occurrence(s) in {path}"
+    except Exception as e:
+        return f"Error writing file: {e}"
+
+
 TOOL_FUNCTIONS = {
     "bash": lambda args: run_bash(args["command"]),
     "read_file": lambda args: read_file(args["path"]),
     "write_file": lambda args: write_file(args["path"], args["content"]),
     "todo_write": lambda args: todo_write(args["todos"]),
+    "string_replace": lambda args: string_replace(args["path"], args["old_string"], args["new_string"]),
 }
 
 messages = [{"role": "system", "content": SYSTEM_PROMPT}]
