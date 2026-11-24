@@ -74,7 +74,7 @@ tools = [
             "description": "Read a text file and return its contents.",
             "parameters": {
                 "type": "object",
-                "properties": {"path": {"type": "string"}},
+                "properties": {"path": {"type": "string"}, "offset": {"type": "integer"}},
                 "required": ["path"],
             },
         },
@@ -151,6 +151,32 @@ def safe_path(path):
         inside = False
     return full if inside else None
 
+OUTPUT_CAP = 10000
+TMP_DIR = os.path.join(WORKSPACE, ".agent_tmp")
+
+
+def cap_output(text, label="output"):
+    """Keep tool results small. Long text is cut and the full text is saved to a file."""
+    if len(text) <= OUTPUT_CAP:
+        return text
+    os.makedirs(TMP_DIR, exist_ok=True)
+    full_path = os.path.join(TMP_DIR, f"{label}_{int(time.time() * 1000)}.txt")
+    with open(full_path, "w", encoding="utf-8") as f:
+        f.write(text)
+    rel = os.path.relpath(full_path, WORKSPACE)
+    return (
+        text[:OUTPUT_CAP]
+        + f"\n\n[Output cut: showing {OUTPUT_CAP} of {len(text)} characters. "
+        + f"Full text saved in {rel}. Use read_file with an offset to read more.]"
+    )
+
+
+def trim_old_tool_results():
+    """Shrink big tool results from earlier turns. Called at the start of each new turn."""
+    for m in messages:
+        if isinstance(m, dict) and m.get("role") == "tool" and len(m.get("content", "")) > 500:
+            m["content"] = "[Old tool output removed to save space. Run the tool again if you need it.]"
+
 SAFE_COMMANDS = {"dir", "cd", "type", "echo", "where", "whoami", "findstr", "tree", "ver", "hostname"}
 SAFE_GIT = {"status", "log", "diff", "show"}
 
@@ -186,15 +212,20 @@ def run_bash(command):
     return (r.stdout + r.stderr) or "(no output)"
 
 
-def read_file(path):
+def read_file(path, offset=0):
     full = safe_path(path)
     if full is None:
         return "Blocked: that path is outside the project folder."
     try:
         with open(full, "r", encoding="utf-8", errors="replace") as f:
-            return f.read()[:20000]
+            content = f.read()
     except Exception as e:
         return f"Error reading file: {e}"
+    chunk = content[offset:offset + OUTPUT_CAP]
+    end = offset + len(chunk)
+    if end < len(content):
+        chunk += f"\n\n[Showing characters {offset} to {end} of {len(content)}. Call read_file again with offset={end} to continue.]"
+    return chunk
 
 
 def write_file(path, content):
@@ -252,8 +283,8 @@ def string_replace(path, old_string, new_string):
 
 
 TOOL_FUNCTIONS = {
-    "bash": lambda args: run_bash(args["command"]),
-    "read_file": lambda args: read_file(args["path"]),
+    "bash": lambda args: cap_output(run_bash(args["command"]), "bash"),
+    "read_file": lambda args: read_file(args["path"], int(args.get("offset", 0))),
     "write_file": lambda args: write_file(args["path"], args["content"]),
     "todo_write": lambda args: todo_write(args["todos"]),
     "string_replace": lambda args: string_replace(args["path"], args["old_string"], args["new_string"]),
@@ -302,6 +333,7 @@ while True:
     user = input("Enter your prompt> ")
     if user.lower() in ("exit", "quit"):
         break
+    trim_old_tool_results()
     messages.append({"role": "user", "content": user})
 
         # Agentic loop: repeat until the model stops asking for tools
