@@ -20,7 +20,9 @@ Use Windows commands (dir, type, cd), not Linux ones.
 Never ask the user to paste a file or its contents. Use read_file or dir to find
 and read it yourself. Relative paths start from the current working folder.
 When asked to create or edit a file, call write_file directly. Do not ask for
-confirmation first, because the program asks the user for permission itself."""
+confirmation first, because the program asks the user for permission itself.
+For any task with 3 or more steps, first call todo_write with a plan, then call it
+again to update the statuses as you finish each step."""
 SKILLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills")
 
 
@@ -90,6 +92,33 @@ tools = [
             },
         },
     },
+        {
+        "type": "function",
+        "function": {
+            "name": "todo_write",
+            "description": "Create or update the task list for a multi-step job. Always send the FULL list. Each item has 'task' and 'status' (pending, in_progress, or done).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "todos": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "task": {"type": "string"},
+                                "status": {
+                                    "type": "string",
+                                    "enum": ["pending", "in_progress", "done"],
+                                },
+                            },
+                            "required": ["task", "status"],
+                        },
+                    }
+                },
+                "required": ["todos"],
+            },
+        },
+    },
 ]
 
 
@@ -125,10 +154,25 @@ def write_file(path, content):
     except Exception as e:
         return f"Error writing file: {e}"
 
+todo_list = []
+
+
+def todo_write(todos):
+    """Save the agent's task list and print it so you can follow along."""
+    global todo_list
+    todo_list = todos
+    icons = {"pending": "[ ]", "in_progress": "[~]", "done": "[x]"}
+    print("\n--- TODO LIST ---")
+    for item in todos:
+        print(f"{icons.get(item.get('status'), '[ ]')} {item.get('task')}")
+    print("-----------------\n")
+    return "Todo list updated."
+
 TOOL_FUNCTIONS = {
     "bash": lambda args: run_bash(args["command"]),
     "read_file": lambda args: read_file(args["path"]),
     "write_file": lambda args: write_file(args["path"], args["content"]),
+    "todo_write": lambda args: todo_write(args["todos"]),
 }
 
 messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -139,8 +183,13 @@ while True:
         break
     messages.append({"role": "user", "content": user})
 
-    # Agentic loop: repeat until the model stops asking for tools
+        # Agentic loop: repeat until the model stops asking for tools
+    steps = 0
     while True:
+        steps += 1
+        if steps > 30:
+            print("Stopped: too many tool calls in one turn.")
+            break
         reply = client.chat.completions.create(
             model=MODEL, messages=messages, tools=tools
         ).choices[0].message
