@@ -121,6 +121,17 @@ tools = [
     },
 ]
 
+WORKSPACE = os.path.abspath(os.getcwd())
+
+
+def safe_path(path):
+    """Return the full path if it is inside the workspace, otherwise None."""
+    full = os.path.abspath(os.path.join(WORKSPACE, path))
+    try:
+        inside = os.path.commonpath([WORKSPACE, full]) == WORKSPACE
+    except ValueError:  # different drive, e.g. D:\
+        inside = False
+    return full if inside else None
 
 def run_bash(command):
     answer = input(f"Run this command? [y/n]: {command}\n> ").strip().lower()
@@ -137,18 +148,26 @@ def run_bash(command):
 
 
 def read_file(path):
+    full = safe_path(path)
+    if full is None:
+        return "Blocked: that path is outside the project folder."
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
-            return f.read()[:20000]  # cap the size so we don't flood the model
+        with open(full, "r", encoding="utf-8", errors="replace") as f:
+            return f.read()[:20000]
     except Exception as e:
         return f"Error reading file: {e}"
 
+
 def write_file(path, content):
+    full = safe_path(path)
+    if full is None:
+        return "Blocked: that path is outside the project folder."
     answer = input(f"Write file '{path}' ({len(content)} characters)? [y/n]\n> ").strip().lower()
     if answer != "y":
         return "The user denied permission to write this file."
     try:
-        with open(path, "w", encoding="utf-8") as f:
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
             f.write(content)
         return f"Wrote {len(content)} characters to {path}"
     except Exception as e:
