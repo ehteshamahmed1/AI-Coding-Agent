@@ -1,12 +1,28 @@
-# Python-generated files
+# Python
 __pycache__/
-*.py[oc]
+*.py[cod]
+*$py.class
 build/
 dist/
 wheels/
-*.egg-info
+*.egg-info/
 
 # Virtual environments
-.venv
+.venv/
+venv/
+env/
+
+# Secrets (never commit)
 .env
+.envrc
+
+# Agent temp files
 .agent_tmp/
+
+# Tools and caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pypirc
+tempCodeRunnerFile.py
+.streamlit/secrets.toml
